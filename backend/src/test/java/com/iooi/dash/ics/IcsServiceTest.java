@@ -18,6 +18,24 @@ class IcsServiceTest {
     }
 
     @Test
+    void completionPreservesOtherTodoFields() {
+        String raw = svc.buildTodo("completion-test", new IcsService.TodoData(
+                "模拟队列", "保留备注", "图书馆", "2027-01-03", "09:30", 1, false));
+        String completed = svc.applyTodoCompletion(raw, true);
+        var parsed = svc.summarizeTodo(completed);
+        assertTrue(parsed.done());
+        assertEquals("模拟队列", parsed.summary());
+        assertEquals("保留备注", parsed.description());
+        assertEquals("图书馆", parsed.location());
+        assertEquals("2027-01-03", parsed.dueDate());
+        assertEquals("09:30", parsed.dueTime());
+        assertEquals(1, parsed.priority());
+        var reopened = svc.summarizeTodo(svc.applyTodoCompletion(completed, false));
+        assertFalse(reopened.done());
+        assertEquals("图书馆", reopened.location());
+    }
+
+    @Test
     void timedBuildAndParse() {
         EventInput in = new EventInput(1L, "组会", ms("2026-12-17T02:00:00Z"), ms("2026-12-17T03:00:00Z"),
                 false, null, null, "实验室", "备注");

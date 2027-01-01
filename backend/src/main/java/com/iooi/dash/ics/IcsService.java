@@ -183,6 +183,28 @@ public class IcsService {
         }
     }
 
+    public String applyTodoCompletion(String rawIcs, boolean done) {
+        try {
+            java.util.regex.Matcher alarms = VALARM_PATTERN.matcher(rawIcs);
+            StringBuilder restored = new StringBuilder();
+            while (alarms.find()) restored.append(alarms.group());
+            Calendar calendar = new CalendarBuilder().build(new StringReader(stripValarms(rawIcs)));
+            VToDo todo = firstTodo(calendar);
+            if (todo == null) {
+                throw new IllegalStateException("没有 VTODO");
+            }
+            removePropsByNames(todo, "STATUS", "COMPLETED", "PERCENT-COMPLETE", "LAST-MODIFIED");
+            applyTodoStatus(todo, done);
+            String out = calendar.toString();
+            if (restored.length() > 0) {
+                out = out.replaceFirst("END:VTODO", java.util.regex.Matcher.quoteReplacement(restored + "END:VTODO"));
+            }
+            return out;
+        } catch (Exception e) {
+            throw new IllegalStateException("更新提醒完成状态失败: " + e.getMessage(), e);
+        }
+    }
+
     private static final java.util.regex.Pattern VALARM_PATTERN =
             java.util.regex.Pattern.compile("(?s)BEGIN:VALARM.*?END:VALARM(\\r\\n|\\r|\\n)?");
 
@@ -257,7 +279,11 @@ public class IcsService {
         if (prio > 0) {
             todo.getProperties().add(new Priority(prio));
         }
-        if (data.done()) {
+        applyTodoStatus(todo, data.done());
+    }
+
+    private void applyTodoStatus(VToDo todo, boolean done) {
+        if (done) {
             todo.getProperties().add(new Status(Status.VALUE_COMPLETED));
             todo.getProperties().add(new PercentComplete(100));
             DateTime now = new DateTime(System.currentTimeMillis());
@@ -365,10 +391,41 @@ public class IcsService {
             removeProps(target, Property.DTSTART, Property.DTEND, Property.DURATION,
                     Property.SUMMARY, Property.LOCATION, Property.DESCRIPTION);
             applyFields(target, in);
-            return calendar.toString();
+            return restoreEventAlarms(rawIcs, calendar.toString());
         } catch (Exception e) {
             throw new IllegalStateException("更新日程失败: " + e.getMessage(), e);
         }
+    }
+
+
+    // The parser strips Apple-specific VALARM blocks; restore each event's
+    // original alarms to that same event, including recurrence overrides.
+    private static String restoreEventAlarms(String original, String serialized) {
+        if (!VALARM_PATTERN.matcher(original).find()) return serialized;
+        java.util.regex.Pattern eventPattern =
+                java.util.regex.Pattern.compile("(?ms)^BEGIN:VEVENT\\r?\\n.*?^END:VEVENT(?=\\r?$)");
+        java.util.List<String> alarmsByEvent = new java.util.ArrayList<>();
+        java.util.regex.Matcher originalEvents = eventPattern.matcher(original);
+        while (originalEvents.find()) {
+            java.util.regex.Matcher alarms = VALARM_PATTERN.matcher(originalEvents.group());
+            StringBuilder blocks = new StringBuilder();
+            while (alarms.find()) blocks.append(alarms.group());
+            alarmsByEvent.add(blocks.toString());
+        }
+        java.util.regex.Matcher newEvents = eventPattern.matcher(serialized);
+        StringBuffer result = new StringBuffer();
+        int index = 0;
+        while (newEvents.find()) {
+            if (index >= alarmsByEvent.size()) throw new IllegalStateException("Event count changed");
+            String event = newEvents.group();
+            String alarms = alarmsByEvent.get(index++);
+            int end = event.lastIndexOf("END:VEVENT");
+            newEvents.appendReplacement(result, java.util.regex.Matcher.quoteReplacement(
+                    event.substring(0, end) + alarms + event.substring(end)));
+        }
+        if (index != alarmsByEvent.size() || index == 0) throw new IllegalStateException("Event count changed");
+        newEvents.appendTail(result);
+        return result.toString();
     }
 
     private void applyFields(VEvent ve, EventInput in) {

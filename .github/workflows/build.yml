@@ -1,0 +1,73 @@
+name: Orbit build and test
+on:
+  push:
+    branches: [main, feature/orbit-1.1]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend tests and production build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Backend tests and package
+        working-directory: backend
+        run: mvn -B clean verify
+      - name: Upload release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit-release
+          path: |
+            backend/target/dash.jar
+            backend/src/main/resources/static/
+          if-no-files-found: error
+      - name: Assemble server upgrade package
+        run: |
+          bash -n deploy/upgrade.sh
+          mkdir -p release/www
+          cp backend/target/dash.jar release/
+          cp -a backend/src/main/resources/static/. release/www/
+          cp deploy/upgrade.sh release/
+          tar -C release -czf orbit-release.tar.gz .
+          sha256sum orbit-release.tar.gz > orbit-release.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orbit-server-package
+          path: |
+            orbit-release.tar.gz
+            orbit-release.tar.gz.sha256
+  prerelease:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/orbit-1.1'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: orbit-server-package
+      - name: Publish tested upgrade package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c orbit-release.tar.gz.sha256
+          gh release create "orbit-1.1-${GITHUB_SHA:0:12}" orbit-release.tar.gz orbit-release.tar.gz.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Orbit 1.1 preview" --notes "Tested production build; server-specific upgrade script included. No user data included."

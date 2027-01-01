@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "demo": "vite --mode demo --host 127.0.0.1",
+    "test": "node --test test/*.test.js",
     "build": "vite build"
   },
   "dependencies": {
