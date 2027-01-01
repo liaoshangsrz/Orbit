@@ -1,0 +1,39 @@
+server:
+  port: 8100
+  address: 127.0.0.1
+  compression:
+    enabled: true
+    mime-types: application/json,text/plain,text/css,application/javascript
+  tomcat:
+    threads:
+      max: 12
+      min-spare: 2
+    accept-count: 40
+
+spring:
+  datasource:
+    url: jdbc:h2:file:${dash.data-dir}/dash
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+    hikari:
+      maximum-pool-size: 4
+      minimum-idle: 1
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+  jackson:
+    default-property-inclusion: non_null
+  web:
+    resources:
+      add-mappings: false
+
+logging:
+  level:
+    root: WARN
+    com.iooi.dash: INFO
+
+dash:
+  data-dir: ${DASH_DATA_DIR:./data}
+  sync-interval: ${DASH_SYNC_INTERVAL:60000}

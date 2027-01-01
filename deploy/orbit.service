@@ -1,0 +1,18 @@
+[Unit]
+Description=Dash calendar backend
+After=network.target
+
+[Service]
+Environment=DASH_DATA_DIR=/opt/dash/data
+WorkingDirectory=/opt/dash
+ExecStart=/usr/bin/java -Xms24m -Xmx128m -Xss512k -XX:MaxMetaspaceSize=96m -XX:ReservedCodeCacheSize=48m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=1 -Duser.timezone=Asia/Shanghai -Dfile.encoding=UTF-8 -jar /opt/dash/dash.jar --server.port=8100 --server.address=127.0.0.1 --server.tomcat.threads.max=16 --server.tomcat.threads.min-spare=2 --server.tomcat.accept-count=40
+SuccessExitStatus=143
+Restart=always
+RestartSec=5
+LimitNOFILE=60000
+MemoryHigh=210M
+MemoryMax=300M
+MemorySwapMax=256M
+
+[Install]
+WantedBy=multi-user.target
