@@ -391,10 +391,41 @@ public class IcsService {
             removeProps(target, Property.DTSTART, Property.DTEND, Property.DURATION,
                     Property.SUMMARY, Property.LOCATION, Property.DESCRIPTION);
             applyFields(target, in);
-            return calendar.toString();
+            return restoreEventAlarms(rawIcs, calendar.toString());
         } catch (Exception e) {
             throw new IllegalStateException("更新日程失败: " + e.getMessage(), e);
         }
+    }
+
+
+    // The parser strips Apple-specific VALARM blocks; restore each event's
+    // original alarms to that same event, including recurrence overrides.
+    private static String restoreEventAlarms(String original, String serialized) {
+        if (!VALARM_PATTERN.matcher(original).find()) return serialized;
+        java.util.regex.Pattern eventPattern =
+                java.util.regex.Pattern.compile("(?ms)^BEGIN:VEVENT\\r?\\n.*?^END:VEVENT(?=\\r?$)");
+        java.util.List<String> alarmsByEvent = new java.util.ArrayList<>();
+        java.util.regex.Matcher originalEvents = eventPattern.matcher(original);
+        while (originalEvents.find()) {
+            java.util.regex.Matcher alarms = VALARM_PATTERN.matcher(originalEvents.group());
+            StringBuilder blocks = new StringBuilder();
+            while (alarms.find()) blocks.append(alarms.group());
+            alarmsByEvent.add(blocks.toString());
+        }
+        java.util.regex.Matcher newEvents = eventPattern.matcher(serialized);
+        StringBuffer result = new StringBuffer();
+        int index = 0;
+        while (newEvents.find()) {
+            if (index >= alarmsByEvent.size()) throw new IllegalStateException("Event count changed");
+            String event = newEvents.group();
+            String alarms = alarmsByEvent.get(index++);
+            int end = event.lastIndexOf("END:VEVENT");
+            newEvents.appendReplacement(result, java.util.regex.Matcher.quoteReplacement(
+                    event.substring(0, end) + alarms + event.substring(end)));
+        }
+        if (index != alarmsByEvent.size() || index == 0) throw new IllegalStateException("Event count changed");
+        newEvents.appendTail(result);
+        return result.toString();
     }
 
     private void applyFields(VEvent ve, EventInput in) {
