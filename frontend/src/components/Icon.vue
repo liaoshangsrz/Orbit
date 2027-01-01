@@ -25,6 +25,8 @@ defineProps({
       <path d="M4 17h3" /><path d="M11 17h9" /><circle cx="9" cy="17" r="2" />
     </template>
     <template v-else-if="name === 'plus'"><path d="M12 5v14M5 12h14" /></template>
+    <template v-else-if="name === 'sun'"><circle cx="12" cy="12" r="4.1"/><path d="M12 2.8v2.3M12 18.9v2.3M2.8 12h2.3M18.9 12h2.3M5.5 5.5l1.6 1.6M16.9 16.9l1.6 1.6M18.5 5.5l-1.6 1.6M7.1 16.9l-1.6 1.6"/></template>
+    <template v-else-if="name === 'search'"><circle cx="10.5" cy="10.5" r="6.1"/><path d="M15 15l4.4 4.4"/></template>
     <template v-else-if="name === 'close'"><path d="M6 6l12 12M18 6L6 18" /></template>
     <template v-else-if="name === 'clock'"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></template>
     <template v-else-if="name === 'pin'"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z" /><circle cx="12" cy="11" r="2" /></template>

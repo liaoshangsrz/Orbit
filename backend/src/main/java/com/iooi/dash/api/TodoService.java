@@ -101,6 +101,27 @@ public class TodoService {
         if (in.calendarId() != null && in.calendarId() != row.calendarId()) {
             return move(row, cal, todoCalendar(in.calendarId()), icsStr, c);
         }
+        return saveUpdate(row, cal, icsStr, c);
+    }
+
+    public Map<String, Object> setDone(long id, boolean done) throws Exception {
+        TodoRow row = repo.todo(id).orElseThrow(() -> new ApiException(404, "提醒不存在"));
+        if (row.deleted()) {
+            throw new ApiException(404, "提醒已被删除");
+        }
+        CalendarRow cal = todoCalendar(row.calendarId());
+        if (!sync.todoConnected()) {
+            throw new ApiException(400, "尚未连接提醒服务器");
+        }
+        if (row.done() == done) {
+            return view(row, cal);
+        }
+        // Update completion on the stored ICS, without replacing title, location, due date or priority.
+        String updated = ics.applyTodoCompletion(row.rawIcs(), done);
+        return saveUpdate(row, cal, updated, sync.todoClient());
+    }
+
+    private Map<String, Object> saveUpdate(TodoRow row, CalendarRow cal, String icsStr, CalDavClient c) throws Exception {
         CalDavClient.PutResult pr = c.put(row.href(), icsStr, row.etag(), null);
         if (pr.status() == 412) {
             sync.triggerAsync();

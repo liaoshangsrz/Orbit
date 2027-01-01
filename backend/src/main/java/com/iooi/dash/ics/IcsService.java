@@ -183,6 +183,28 @@ public class IcsService {
         }
     }
 
+    public String applyTodoCompletion(String rawIcs, boolean done) {
+        try {
+            java.util.regex.Matcher alarms = VALARM_PATTERN.matcher(rawIcs);
+            StringBuilder restored = new StringBuilder();
+            while (alarms.find()) restored.append(alarms.group());
+            Calendar calendar = new CalendarBuilder().build(new StringReader(stripValarms(rawIcs)));
+            VToDo todo = firstTodo(calendar);
+            if (todo == null) {
+                throw new IllegalStateException("没有 VTODO");
+            }
+            removePropsByNames(todo, "STATUS", "COMPLETED", "PERCENT-COMPLETE", "LAST-MODIFIED");
+            applyTodoStatus(todo, done);
+            String out = calendar.toString();
+            if (restored.length() > 0) {
+                out = out.replaceFirst("END:VTODO", java.util.regex.Matcher.quoteReplacement(restored + "END:VTODO"));
+            }
+            return out;
+        } catch (Exception e) {
+            throw new IllegalStateException("更新提醒完成状态失败: " + e.getMessage(), e);
+        }
+    }
+
     private static final java.util.regex.Pattern VALARM_PATTERN =
             java.util.regex.Pattern.compile("(?s)BEGIN:VALARM.*?END:VALARM(\\r\\n|\\r|\\n)?");
 
@@ -257,7 +279,11 @@ public class IcsService {
         if (prio > 0) {
             todo.getProperties().add(new Priority(prio));
         }
-        if (data.done()) {
+        applyTodoStatus(todo, data.done());
+    }
+
+    private void applyTodoStatus(VToDo todo, boolean done) {
+        if (done) {
             todo.getProperties().add(new Status(Status.VALUE_COMPLETED));
             todo.getProperties().add(new PercentComplete(100));
             DateTime now = new DateTime(System.currentTimeMillis());

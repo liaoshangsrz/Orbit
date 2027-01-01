@@ -1,13 +1,14 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Icon from './Icon.vue'
+import { isHighPriority, isOverdue } from '../planner'
 
 const props = defineProps({
   todos: { type: Array, default: () => [] },
   calendars: { type: Array, default: () => [] },
   connected: { type: Boolean, default: false }
 })
-const emit = defineEmits(['toggle', 'edit', 'new'])
+const emit = defineEmits(['toggle', 'edit', 'new', 'batch'])
 
 const pad = (n) => String(n).padStart(2, '0')
 const todayKey = () => {
@@ -46,7 +47,15 @@ const filters = [
     icon: 'alarm',
     colors: ['#FF8FB1', '#F45B8E'],
     emptyText: '没有紧急待办',
-    match: (t) => !t.done && Number(t.priority || 0) > 0
+    match: (t) => !t.done && isHighPriority(t)
+  },
+  {
+    key: 'overdue',
+    title: '逾期',
+    icon: 'alarm',
+    colors: ['#F69089', '#D64545'],
+    emptyText: '没有逾期任务',
+    match: (t, tk) => isOverdue(t, tk)
   },
   {
     key: 'completed',
@@ -68,11 +77,17 @@ const filters = [
 
 const activeKey = ref(null)
 const activeCalId = ref(null)
+const query = ref('')
+const filteredTodos = computed(()=>{
+  const q=query.value.trim().toLocaleLowerCase()
+  return !q ? props.todos : props.todos.filter(t=>[t.title,t.notes,t.calendarName,t.location].some(v=>String(v||'').toLocaleLowerCase().includes(q)))
+})
 const activeFilter = computed(() => filters.find((f) => f.key === activeKey.value) || null)
 const activeCal = computed(() => {
   if (activeCalId.value == null) return null
   return props.calendars.find((c) => c.id === activeCalId.value) || null
 })
+watch(query, value=>{ if (value.trim() && !activeFilter.value && !activeCal.value) openFilter('all') })
 
 function openFilter(key) {
   activeCalId.value = null
@@ -87,10 +102,11 @@ function openCal(id) {
 function closeDetail() {
   activeKey.value = null
   activeCalId.value = null
+  query.value = ''
 }
 
 function countInCal(id) {
-  return props.todos.filter((t) => t.calendarId === id).length
+  return props.todos.filter((t) => t.calendarId === id && !t.done).length
 }
 
 function countOf(f) {
@@ -130,16 +146,16 @@ function sortCalendarItems(list) {
 const groups = computed(() => {
   if (activeCal.value) {
     const c = activeCal.value
-    return [{ cal: c, items: sortCalendarItems(props.todos.filter((t) => t.calendarId === c.id)) }]
+    return [{ cal: c, items: sortCalendarItems(filteredTodos.value.filter((t) => t.calendarId === c.id)) }]
   }
   const f = activeFilter.value
   if (!f) return []
   const tk = todayKey()
   const all = props.calendars.map((c) => {
-    const list = sortItems(props.todos.filter((t) => t.calendarId === c.id && f.match(t, tk)))
+    const list = sortItems(filteredTodos.value.filter((t) => t.calendarId === c.id && f.match(t, tk)))
     return { cal: c, items: list }
   })
-  if (f.key === 'all') return all
+  if (f.key === 'all' || f.key === 'today' || f.key === 'scheduled' || f.key === 'unscheduled') return all
   return all.filter((g) => g.items.length)
 })
 
@@ -171,7 +187,7 @@ function dueLabel(t) {
 }
 
 function overdue(t) {
-  return !t.done && t.dueDate && t.dueDate < todayKey()
+  return isOverdue(t, todayKey())
 }
 
 function priorityLevel(t) {
@@ -188,6 +204,7 @@ function priorityMark(t) {
 </script>
 
 <template>
+  <div class="todo-toolbar"><label class="todo-search"><Icon name="search" :size="18"/><input v-model="query" placeholder="搜索标题、备注、地点" aria-label="搜索任务"/></label><button v-if="connected" class="batch-action" @click="emit('batch')"><Icon name="plus" :size="17"/> 快速添加</button></div>
   <div v-if="!activeFilter && !activeCal" class="todo-home">
     <div class="cards-grid">
       <button
@@ -286,6 +303,7 @@ function priorityMark(t) {
 </template>
 
 <style scoped>
+.todo-toolbar{display:flex;align-items:center;gap:12px;margin-bottom:16px}.todo-search{display:flex;align-items:center;gap:8px;padding:9px 12px;background:var(--card);border:1px solid var(--sep);border-radius:10px;flex:1;min-width:0;color:var(--muted)}.todo-search input{background:none;border:none;min-width:0;width:100%;font-size:14px}.todo-search:focus-within{border-color:var(--blue)}.batch-action{background:var(--blue);color:#fff;padding:10px 14px;border-radius:10px;font-size:14px;font-weight:650;display:flex;align-items:center;gap:5px;flex:none;white-space:nowrap}.todo-home .cards-grid{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.todo-home .t-card{min-height:118px;border-radius:16px}.todo-home .lists-card{border-radius:16px}@media(max-width:520px){.todo-home .cards-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.todo-home .t-card{min-height:105px}}
 .todo-home {
   display: flex;
   flex-direction: column;

@@ -154,6 +154,16 @@ public class ApiController {
         return todos.update(id, in);
     }
 
+    public record TodoCompletionReq(Boolean done) { }
+
+    @PatchMapping("/todos/{id}/completion")
+    public Map<String, Object> completeTodo(@PathVariable long id, @RequestBody TodoCompletionReq in) throws Exception {
+        if (in == null || in.done() == null) {
+            throw new com.iooi.dash.error.ApiException(400, "缺少完成状态");
+        }
+        return todos.setDone(id, in.done());
+    }
+
     @DeleteMapping("/todos/{id}")
     public Map<String, Object> deleteTodo(@PathVariable long id) throws Exception {
         todos.delete(id);
